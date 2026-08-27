@@ -1356,13 +1356,28 @@ async function initLocalEngineUI() {
 
   try {
     const webllm = await loadWebLLMModule();
+    // prebuiltAppConfig.model_list mezcla modelos de chat con modelos de
+    // embeddings (model_type=1) y visión-lenguaje (model_type=2) — estos
+    // últimos no sirven con chat.completions.create. Nos quedamos solo
+    // con los de chat (model_type indefinido, que por spec default a
+    // LLM, o explícitamente ModelType.LLM).
     const models = webllm.prebuiltAppConfig.model_list
       .filter((m) => typeof m.vram_required_MB === "number")
+      .filter((m) => m.model_type === undefined || m.model_type === webllm.ModelType.LLM)
+      .filter((m) => !/embed|vlm/i.test(m.model_id))
       .sort((a, b) => a.vram_required_MB - b.vram_required_MB);
 
     modelSelect.innerHTML = models
       .map((m) => '<option value="' + escapeHtml(m.model_id) + '">' + escapeHtml(m.model_id) + " — ~" + Math.round(m.vram_required_MB) + " MB VRAM</option>")
       .join("");
+
+    // Por defecto preferimos un modelo chico pero confiable siguiendo
+    // instrucciones (Llama-3.2-1B-Instruct). El modelo más chico del
+    // registro suele ser uno de juguete (135-360M parámetros), poco
+    // fiable para devolver JSON válido. Si no está disponible, cae al
+    // más chico igual que antes.
+    const preferred = models.find((m) => /^Llama-3\.2-1B-Instruct-q4f16/i.test(m.model_id));
+    if (preferred) modelSelect.value = preferred.model_id;
 
     setStatus("webgpuStatus", "", null);
     localEngineUIReady = true;
